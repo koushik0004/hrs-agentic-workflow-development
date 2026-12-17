@@ -117,3 +117,115 @@ def risk_analyst_node(state: AgentState) -> dict[str, Any]:
         "final_response": res.content,
         "cost_log": _record_cost(state, "risk_analyst", res),
     }
+
+def governance_write_node(state: AgentState) -> dict[str, Any]:
+    """Worker 3: Prepare -> interrupt() HITL -> Commit -> 504 status recovery."""
+    target_id = state.get("target_opportunity_id", "OP-103")
+    new_forecast = state.get("new_forecast", "Mid")
+    opp = next((o for o in state.get("opportunities", []) if o["id"] == target_id), None)
+    if not opp:
+        return {"final_response": f"Blocked: opportunity '{target_id}' is not in authorized Stage 4 CE scope."}
+
+    evidence_ids = [a["activity_id"] for a in state.get("activities_by_opp", {}).get(target_id, [])]
+    prep = call_mcp_tool(
+        "prepare_forecast_change",
+        {
+            "req": {
+                "opportunity_id": target_id,
+                "old_forecast": opp["forecast"],
+                "new_forecast": new_forecast,
+                "record_version": opp["record_version"],
+                "reason": state["user_query"],
+                "evidence_ids": evidence_ids,
+                "proposed_by": state.get("user_id", "user-alex"),
+                "user_role": state.get("user_role", "SalesManager"),
+                "user_region": state.get("user_region", "CE"),
+            }
+        },
+    )
+    if not prep.get("ok"):
+        return {"proposal": prep, "final_response": f"Proposal failed: {prep.get('error')}"}
+
+    # HITL pause: surfaces non-mutating preview to Streamlit / CE Sales Director
+    decision = interrupt({
+        "type": "approval_required",
+        "proposal_id": prep["proposal_id"],
+        "proposal_hash": prep["proposal_hash"],
+        "preview": prep["exact_change_preview"],
+    })
+
+    if not decision or not decision.get("approved"):
+        return {
+            "proposal": prep,
+            "approval_decision": decision or {"approved": False},
+            "final_response": f"Proposal {prep['proposal_id']} rejected or cancelled. No CRM changes written.",
+        }
+
+    idem_key = decision.get("idempotency_key", f"IDEM-{uuid.uuid4().hex[:10].upper()}")
+    commit = call_mcp_tool(
+        "commit_forecast_change",
+        {
+            "req": {
+                "proposal_id": prep["proposal_id"],
+                "approval_token": decision.get("approval_token", ""),
+                "proposal_hash": prep["proposal_hash"],
+                "record_version": opp["record_version"],
+                "idempotency_key": idem_key,
+                "correlation_id": str(uuid.uuid4()),
+                "approved_by": decision.get("approved_by", ""),
+                "approver_role": decision.get("approver_role", ""),
+                "approver_region": decision.get("approver_region", ""),
+                "simulate_error": state.get("simulate_error"),
+            }
+        },
+    )
+
+    # Deterministic 504 timeout recovery via get_commit_status
+    if not commit.get("ok") and commit.get("error_code") == 504:
+        status_check = call_mcp_tool(
+            "get_commit_status",
+            {"req": {"idempotency_key": idem_key, "user_region": state.get("user_region", "CE")}},
+        )
+        return {
+            "proposal": prep,
+            "approval_decision": decision,
+            "commit_result": {"timeout_504": commit, "status_recovery": status_check},
+            "final_response": (
+                f"504 Timeout encountered for {prep['proposal_id']}. "
+                f"Resolved via get_commit_status({idem_key}) -> {status_check.get('commit_status')}."
+            ),
+        }
+
+    return {
+        "proposal": prep,
+        "approval_decision": decision,
+        "commit_result": commit,
+        "final_response": (
+            f"Committed {prep['proposal_id']} -> {commit.get('updated_record_version')} "
+            f"(audit: {commit.get('audit_reference')})."
+            if commit.get("ok")
+            else f"Commit blocked ({commit.get('error_code')}): {commit.get('error')}"
+        ),
+    }
+
+def _route_after_reader(state: AgentState) -> Literal["risk_analyst", "governance_write"]:
+    return "governance_write" if state.get("intent") == "propose_change" else "risk_analyst"
+
+def build_graph(checkpointer: MemorySaver | None = None):
+    builder = StateGraph(AgentState)
+    builder.add_node("supervisor", supervisor_node)
+    builder.add_node("pipeline_reader", pipeline_reader_node)
+    builder.add_node("risk_analyst", risk_analyst_node)
+    builder.add_node("governance_write", governance_write_node)
+
+    builder.add_edge(START, "supervisor")
+    builder.add_edge("supervisor", "pipeline_reader")
+    builder.add_conditional_edges(
+        "pipeline_reader",
+        _route_after_reader,
+        {"risk_analyst": "risk_analyst", "governance_write": "governance_write"},
+    )
+    builder.add_edge("risk_analyst", END)
+    builder.add_edge("governance_write", END)
+
+    return builder.compile(checkpointer=checkpointer or MemorySaver())
