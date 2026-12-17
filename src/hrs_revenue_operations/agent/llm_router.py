@@ -17,6 +17,7 @@ MODEL_RATES_USD = {
     "openai/gpt-4.1-nano": (0.10, 0.40),
     "qwen/qwen3.8-flash": (0.15, 0.47),
     "openai/gpt-4o-mini": (0.15, 0.60),
+    "qwen/qwen3.8-27b": (0.035, 1.50),
     "openai/gpt-4o": (2.50, 10.00),
     "anthropic/claude-3.5-sonnet": (3.00, 15.00),
 }
@@ -56,6 +57,7 @@ def call_llm(
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
         ],
+        # stream=True,
     )
     usage = resp.usage
     p_tok = usage.prompt_tokens if usage else 0

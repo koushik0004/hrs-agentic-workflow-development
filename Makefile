@@ -1,4 +1,4 @@
-.PHONY: sync seed seed-env docker-seed docker-up docker-down docker-clean docker-logs mcp-inspector smoke-test-mcp smoke-test-inspect-db
+.PHONY: sync seed seed-env docker-seed docker-up docker-down docker-clean docker-logs mcp-inspector smoke-test-mcp smoke-test-inspect-db smoke-test-agent
 
 # Run: make sync
 # Installs and syncs project dependencies using uv.
@@ -58,3 +58,8 @@ smoke-test-mcp:
 # Prints id, region, stage, forecast, and record_version from data/crm.db opportunities.
 smoke-test-inspect-db:
 	uv run python -c "import sqlite3; c=sqlite3.connect('data/crm.db'); print(c.execute('SELECT id, region, stage, forecast, record_version FROM opportunities').fetchall())"
+
+# Run: make smoke-test-agent
+# Runs the agent graph smoke test script.
+smoke-test-agent:
+	uv run src/hrs_revenue_operations/agent/testing-agent.py
