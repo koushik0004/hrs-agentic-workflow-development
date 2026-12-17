@@ -1,4 +1,4 @@
-.PHONY: sync seed seed-env docker-seed docker-up docker-down docker-clean docker-logs mcp-inspector smoke-test-mcp smoke-test-inspect-db smoke-test-agent
+.PHONY: sync seed seed-env docker-seed docker-up docker-down docker-clean docker-logs mcp-inspector smoke-test-mcp smoke-test-inspect-db smoke-test-agent smoke-test-governance
 
 # Run: make sync
 # Installs and syncs project dependencies using uv.
@@ -63,3 +63,8 @@ smoke-test-inspect-db:
 # Runs the agent graph smoke test script.
 smoke-test-agent:
 	uv run src/hrs_revenue_operations/agent/testing-agent.py
+
+# Run: make smoke-test-governance
+# Runs the agent governance unit tests.
+smoke-test-governance:
+	uv run pytest tests/test_governance.py -v
