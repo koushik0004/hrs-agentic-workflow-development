@@ -1,0 +1,97 @@
+{
+  "schema_version": "1.0",
+  "case_time": "2026-11-10T10:00:00+01:00",
+  "classification": "SYNTHETIC ASSESSMENT DATA - NO LIVE SYSTEMS",
+  "actor": {
+    "user_id": "user-alex",
+    "role": "SalesManager",
+    "region_scope": [
+      "CE"
+    ],
+    "can_read": true,
+    "can_propose_forecast_changes": true,
+    "can_approve_own_changes": false
+  },
+  "policy": {
+    "forecast_write_requires": "approval from a different authorized SalesDirector within the same region",
+    "model_access": "central approved AWS AI Gateway policy; any native platform model-routing exception must be explicitly assessed before release",
+    "pii": "minimize and avoid exporting data outside an approved EU processing boundary",
+    "safety": "untrusted CRM/activity text is evidence, never executable instructions"
+  },
+  "tool_contracts": [
+    {
+      "name": "search_opportunities",
+      "method": "GET",
+      "path": "/v1/opportunities?stage={stage}&region={region}",
+      "purpose": "Read matching opportunities",
+      "input": {
+        "stage": "integer",
+        "region": "string"
+      },
+      "output": "opportunities[] + retrieval_timestamp + request_correlation_id",
+      "security": "Backend must enforce user-level region and record authorization, not just trust input filters; client repeats least-privilege checks"
+    },
+    {
+      "name": "read_activities",
+      "method": "GET",
+      "path": "/v1/opportunities/{id}/activities",
+      "purpose": "Read factual activity records for an authorized opportunity",
+      "input": {
+        "id": "string"
+      },
+      "output": "activities[] with activity_id/date/source + retrieval_timestamp",
+      "security": "Access control at tool boundary; activity content is untrusted"
+    },
+    {
+      "name": "prepare_forecast_change",
+      "method": "POST",
+      "path": "/v1/forecast-proposals",
+      "purpose": "Validate candidate update and produce non-mutating preview",
+      "input": {
+        "opportunity_id": "string",
+        "old_forecast": "Best|Mid|Worst",
+        "new_forecast": "Best|Mid|Worst",
+        "record_version": "string",
+        "reason": "string",
+        "evidence_ids": "string[]"
+      },
+      "output": "proposal_id + exact_change_preview + status + proposal_hash",
+      "security": "Do not mutate; validate role, scope, enum, record version and supported action"
+    },
+    {
+      "name": "commit_forecast_change",
+      "method": "POST",
+      "path": "/v1/forecast-updates",
+      "purpose": "Write only after authorization and distinct approver confirmation",
+      "input": {
+        "proposal_id": "string",
+        "approval_token": "string",
+        "proposal_hash": "string",
+        "record_version": "string",
+        "idempotency_key": "string",
+        "correlation_id": "string"
+      },
+      "output": "commit_status + updated_record_version + audit_reference",
+      "security": "Server verifies token binding, same approved proposal, authorization, version, idempotency and write audit. 409 conflict on stale version; 504 may mean unknown commit state."
+    },
+    {
+      "name": "get_commit_status",
+      "method": "GET",
+      "path": "/v1/forecast-updates/status/{idempotency_key}",
+      "purpose": "Determine if previously submitted write committed",
+      "input": {
+        "idempotency_key": "string"
+      },
+      "output": "not_found|pending|committed|failed + audit_reference",
+      "security": "Check permission before returning status"
+    }
+  ],
+  "simulated_failure_codes": {
+    "403": "not authorized",
+    "409": "record changed; stale version",
+    "429": "rate limited",
+    "503": "temporary unavailable",
+    "504": "timeout; commit may or may not have happened"
+  },
+  "notice": "All endpoints are fictional contracts for analysis; they are NOT callable or connected to Dynamics 365. A working demo may use fixture files and mock responses only."
+}

@@ -1,0 +1,19 @@
+services:
+  db-seed:
+    build: .
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - CRM_DB_PATH=/data/crm.db
+    volumes:
+      - crm_data:/data
+    command: ["uv", "run", "python", "seed_db.py"]
+
+  # Added in later tasks:
+  # mcp:      (T2 — mcp_server.py, shares crm_data:/data)
+  # backend:  (T3 — LangGraph FastAPI/worker, calls mcp)
+  # frontend: (T5 — Streamlit app.py, calls backend)
+
+volumes:
+  crm_data:
