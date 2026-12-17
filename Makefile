@@ -1,4 +1,4 @@
-.PHONY: sync seed seed-env inspect-db docker-seed docker-up docker-down docker-clean docker-logs mcp-inspector
+.PHONY: sync seed seed-env docker-seed docker-up docker-down docker-clean docker-logs mcp-inspector smoke-test-mcp smoke-test-inspect-db smoke-test-agent
 
 # Run: make sync
 # Installs and syncs project dependencies using uv.
@@ -14,11 +14,6 @@ seed:
 # Seeds the database using environment variables loaded from .env.
 seed-env:
 	uv run --env-file .env python seed_db.py
-
-# Run: make inspect-db
-# Prints id, region, stage, forecast, and record_version from data/crm.db opportunities.
-inspect-db:
-	uv run python -c "import sqlite3; c=sqlite3.connect('data/crm.db'); print(c.execute('SELECT id, region, stage, forecast, record_version FROM opportunities').fetchall())"
 
 # Run: make docker-seed
 # Runs the db-seed service in a temporary Docker Compose container and removes it afterward.
@@ -49,3 +44,22 @@ docker-logs:
 # Launches the MCP Inspector web UI connected to the local MCP server at http://localhost:3001/mcp.
 mcp-inspector:
 	npx @modelcontextprotocol/inspector --server-url http://localhost:3001/mcp --transport http
+
+# ==============================================================================
+# Smoke Tests
+# ==============================================================================
+
+# Run: make smoke-test-mcp
+# Runs a smoke test against the MCP server by calling search_opportunities.
+smoke-test-mcp:
+	uv run python -c "from hrs_revenue_operations.agent.mcp_client import call_mcp_tool;print(call_mcp_tool('search_opportunities',{'req':{'stage':4,'region':'CE','user_region':'CE'}}))"
+
+# Run: make smoke-test-inspect-db
+# Prints id, region, stage, forecast, and record_version from data/crm.db opportunities.
+smoke-test-inspect-db:
+	uv run python -c "import sqlite3; c=sqlite3.connect('data/crm.db'); print(c.execute('SELECT id, region, stage, forecast, record_version FROM opportunities').fetchall())"
+
+# Run: make smoke-test-agent
+# Runs the agent graph smoke test script.
+smoke-test-agent:
+	uv run src/hrs_revenue_operations/agent/testing-agent.py
