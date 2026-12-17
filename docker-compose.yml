@@ -7,8 +7,35 @@ services:
     environment:
       - CRM_DB_PATH=/data/crm.db
     volumes:
+      - .:/app
+      - /app/.venv
       - crm_data:/data
     command: ["uv", "run", "python", "seed_db.py"]
+  mcp:
+    build: .
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - CRM_DB_PATH=/data/crm.db
+      - MCP_TRANSPORT=streamable-http
+      - MCP_HOST=0.0.0.0
+      - MCP_PORT=3001
+    volumes:
+      - .:/app
+      - /app/.venv
+      - crm_data:/data
+    ports:
+      - "3001:3001"
+    depends_on:
+      db-seed:
+        condition: service_completed_successfully
+    command: ["uv", "run", "python", "-m", "src.hrs_revenue_operations.mcp.server"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:3001/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
 
   # Added in later tasks:
   # mcp:      (T2 — mcp_server.py, shares crm_data:/data)
