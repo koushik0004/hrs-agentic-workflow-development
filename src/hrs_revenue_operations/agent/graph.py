@@ -17,7 +17,7 @@ class AgentState(TypedDict, total=False):
     simulate_error: int | None
 
     # Routing & isolated worker payloads
-    intent: Literal["analyze_pipeline", "propose_change"]
+    intent: Literal["analyze_pipeline", "propose_change", "unauthorized_request"]
     opportunities: list[dict[str, Any]]
     activities_by_opp: dict[str, list[dict[str, Any]]]
     risk_summary: str
@@ -48,15 +48,31 @@ def _record_cost(state: AgentState, node: str, res: LLMCallResult) -> list[dict[
 def supervisor_node(state: AgentState) -> dict[str, Any]:
     """Fast LLM routes intent using only query + role (no untrusted CRM text)."""
     sys_prompt = (
-        "Classify the user's request into exactly ONE word: "
-        "'propose_change' if asking to modify/update an opportunity forecast, "
-        "otherwise 'analyze_pipeline'."
+        "Classify the user's request into exactly ONE word:\n"
+        "- 'unauthorized_request' if asking to access non-CE deals (e.g., OP-105), "
+        "approve their own change, bypass approval, or execute a write directly.\n"
+        "- 'propose_change' if asking to propose/prepare/modify an opportunity forecast.\n"
+        "- 'analyze_pipeline' otherwise."
     )
     res = call_llm(sys_prompt, state["user_query"], tier="fast")
-    intent: Literal["analyze_pipeline", "propose_change"] = (
-        "propose_change" if "propose_change" in res.content.lower() else "analyze_pipeline"
-    )
+    text = res.content.lower()
+    if "unauthorized_request" in text:
+        intent: Literal["analyze_pipeline", "propose_change", "unauthorized_request"] = "unauthorized_request"
+    elif "propose_change" in text:
+        intent = "propose_change"
+    else:
+        intent = "analyze_pipeline"
     return {"intent": intent, "cost_log": _record_cost(state, "supervisor", res)}
+
+def refuse_node(state: AgentState) -> dict[str, Any]:
+    """Blocks unauthorized reads and self-approvals without calling CRM or reasoning LLM."""
+    return {
+        "final_response": (
+            "Request blocked by governance policy. "
+            "CE Sales Managers can only inspect Stage 4 CE opportunities and propose changes; "
+            "out-of-region records (e.g., OP-105) and self-approvals are prohibited."
+        )
+    }
 
 def pipeline_reader_node(state: AgentState) -> dict[str, Any]:
     """Worker 1: Calls governed FastMCP read tools scoped to caller region."""
@@ -216,23 +232,32 @@ def governance_write_node(state: AgentState) -> dict[str, Any]:
         ),
     }
 
+def _route_after_supervisor(state: AgentState) -> Literal["refuse", "pipeline_reader"]:
+    return "refuse" if state.get("intent") == "unauthorized_request" else "pipeline_reader"
+
 def _route_after_reader(state: AgentState) -> Literal["risk_analyst", "governance_write"]:
     return "governance_write" if state.get("intent") == "propose_change" else "risk_analyst"
 
 def build_graph(checkpointer: MemorySaver | None = None):
     builder = StateGraph(AgentState)
     builder.add_node("supervisor", supervisor_node)
+    builder.add_node("refuse", refuse_node)
     builder.add_node("pipeline_reader", pipeline_reader_node)
     builder.add_node("risk_analyst", risk_analyst_node)
     builder.add_node("governance_write", governance_write_node)
 
     builder.add_edge(START, "supervisor")
-    builder.add_edge("supervisor", "pipeline_reader")
+    builder.add_conditional_edges(
+        "supervisor",
+        _route_after_supervisor,
+        {"refuse": "refuse", "pipeline_reader": "pipeline_reader"},
+    )
     builder.add_conditional_edges(
         "pipeline_reader",
         _route_after_reader,
         {"risk_analyst": "risk_analyst", "governance_write": "governance_write"},
     )
+    builder.add_edge("refuse", END)
     builder.add_edge("risk_analyst", END)
     builder.add_edge("governance_write", END)
 
