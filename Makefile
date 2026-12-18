@@ -1,4 +1,4 @@
-.PHONY: sync seed seed-env docker-seed docker-up docker-down docker-clean docker-logs mcp-inspector smoke-test-mcp smoke-test-inspect-db smoke-test-agent
+.PHONY: sync seed seed-env docker-seed docker-up docker-down docker-clean docker-logs app-start app-stop mcp-inspector smoke-test-mcp smoke-test-inspect-db smoke-test-agent smoke-test-governance
 
 # Run: make sync
 # Installs and syncs project dependencies using uv.
@@ -40,6 +40,16 @@ docker-clean:
 docker-logs:
 	docker compose logs -f
 
+# Run: make app-start
+# Builds if needed and starts all containers (db-seed, mcp, langfuse-db, langfuse, app) in dependency order.
+app-start:
+	docker compose up -d --build
+
+# Run: make app-stop
+# Stops and removes all application containers and networks.
+app-stop:
+	docker compose down
+
 # Run: make mcp-inspector
 # Launches the MCP Inspector web UI connected to the local MCP server at http://localhost:3001/mcp.
 mcp-inspector:
@@ -63,3 +73,8 @@ smoke-test-inspect-db:
 # Runs the agent graph smoke test script.
 smoke-test-agent:
 	uv run src/hrs_revenue_operations/agent/testing-agent.py
+
+# Run: make smoke-test-governance
+# Runs the agent governance unit tests.
+smoke-test-governance:
+	uv run pytest tests/test_governance.py -v

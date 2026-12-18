@@ -36,11 +36,58 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
+  langfuse-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: langfuse
+    volumes:
+      - langfuse_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  langfuse:
+    image: langfuse/langfuse:2
+    depends_on:
+      langfuse-db:
+        condition: service_healthy
+    ports:
+      - "4001:3000"
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@langfuse-db:5432/langfuse
+      NEXTAUTH_URL: http://localhost:4001
+      NEXTAUTH_SECRET: local-dev-secret-change-me
+      SALT: local-dev-salt-change-me
 
   # Added in later tasks:
   # mcp:      (T2 — mcp_server.py, shares crm_data:/data)
   # backend:  (T3 — LangGraph FastAPI/worker, calls mcp)
   # frontend: (T5 — Streamlit app.py, calls backend)
 
+  app:
+    build: .
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - MCP_SERVER_URL=http://mcp:3001/mcp
+      - LANGFUSE_HOST=http://langfuse:3000
+    volumes:
+      - .:/app
+      - /app/.venv
+    ports:
+      - "${STREAMLIT_PORT:-3010}:${STREAMLIT_PORT:-8501}"
+    depends_on:
+      mcp:
+        condition: service_healthy
+      langfuse:
+        condition: service_started
+    command: ["uv", "run", "streamlit", "run", "app.py", "--server.address=0.0.0.0", "--server.port=${STREAMLIT_PORT:-8501}", "--server.runOnSave=true"]
+
 volumes:
   crm_data:
+  langfuse_pg:
