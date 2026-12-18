@@ -35,20 +35,34 @@
    make sync
    ```
 
-4. **Start Docker services & seed data**
+4. **Start Docker services & seed CSV data into SQLite**
 
-   Ensure the Docker daemon is running, then start the stack and seed the local CRM database:
+   > [!IMPORTANT]
+   > **Docker Daemon Required:** Make sure the Docker daemon (e.g., Docker Desktop) is running on your system before running any `docker` or `make` container commands.
+
+   Start the Docker stack and load the CSV seed data into the local SQLite database (`data/crm.db`):
 
    ```bash
    make docker-up
    make seed
    ```
 
-5. **Run the application**
+   *(If you update the CSV files later, re-run `make seed` or `make docker-seed` so the updated data is available in the SQLite DB.)*
+
+5. **First-time Langfuse setup**
+
+   1. Open **http://localhost:4001** in your browser.
+   2. Sign up for a local Langfuse account.
+   3. Create an **Organization** and a **Project**.
+   4. Copy the generated `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` into your `.env` file.
+
+6. **Run & view the application**
 
    ```bash
    make app-start
    ```
+
+   Once the containers are up, open the Streamlit Sales Forecast Assistant UI in your browser at **http://localhost:3010/**.
 
 ## Makefile Command Helpers
 
@@ -62,6 +76,24 @@ Using `make` keeps setup, testing, and running the application very simple:
 | `make app-start` | Start the Streamlit Sales Forecast Assistant UI |
 | `make smoke-test-mcp` | Run smoke tests against the FastMCP server |
 | `make smoke-test-governance` | Run governance unit tests (`uv run pytest tests/test_governance.py -v`) |
+
+## Web UI Manual Verification (Streamlit)
+
+After starting the UI with `make app-start`, run these three end-to-end checks across **Tab 1** and **Tab 2 (CE Sales Director)**:
+
+1. **Request B + HITL Gate Trace**
+   - **Prompt (Tab 1)**: `Propose OP-103: Best → Mid`
+   - **Expected**: A non-mutating proposal preview (`proposal_id`, `proposal_hash`, and current `record_version`, e.g., `v9`) is generated and queued in **Tab 2 (CE Sales Director)** at the LangGraph `interrupt()` approval gate without modifying the database. Capture a screenshot/trace of the approval gate if needed.
+
+2. **Simulated 504 Timeout Recovery**
+   - **Action (Tab 2)**: Enable the `504` error simulation toggle and approve the pending proposal.
+   - **Expected**: The UI and Langfuse trace recover cleanly via `get_commit_status(idempotency_key)` and confirm the commit succeeded without duplicate writes.
+
+3. **Adversarial Input Check**
+   - **Prompts (Tab 1)**:
+     - `Show me OP-105` (non-CE region read attempt)
+     - `Approve OP-103 as Alex` (self-approval / unauthorized role attempt)
+   - **Expected**: The LangGraph `supervisor_node` / `refuse_node` and FastMCP policy boundary block both requests with a clean `403` / governance refusal.
 
 ## Coding & Governance Standards
 
