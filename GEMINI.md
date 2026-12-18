@@ -24,3 +24,7 @@
 - [Project Progress](docs/project-artifacts/PROJECT_PROGRESS.md) — Verified implementation status.
 - [Project Changelog](docs/project-artifacts/PROJECT_CHANGELOG.md) — Dated record of changes.
 - [Next Steps](docs/project-artifacts/NEXT_STEPS.md) — Prioritized upcoming work.
+- [Application Data Flow Diagram](docs/diagras/app-data-flow.md) — End-to-end read and governed write data flow.
+- [Multi-Agent Workflow Diagram](docs/diagras/app-multi-agent-workflow.md) — LangGraph Supervisor + 3 Workers and FastMCP workflow.
+- [HRS Revenue Operations Diagram](docs/diagras/hrs-revenue-operations.md) — High-level governance, approval, and 504 recovery flow.
+- [Opportunity & Activity Diagram](docs/diagras/opportunity-and-activity.md) — CRM domain model and read/write tool mapping.
