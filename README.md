@@ -63,6 +63,24 @@ Using `make` keeps setup, testing, and running the application very simple:
 | `make smoke-test-mcp` | Run smoke tests against the FastMCP server |
 | `make smoke-test-governance` | Run governance unit tests (`uv run pytest tests/test_governance.py -v`) |
 
+## Web UI Manual Verification (Streamlit)
+
+After starting the UI with `make app-start`, run these three end-to-end checks across **Tab 1** and **Tab 2 (CE Sales Director)**:
+
+1. **Request B + HITL Gate Trace**
+   - **Prompt (Tab 1)**: `Propose OP-103: Best → Mid`
+   - **Expected**: A non-mutating proposal preview (`proposal_id`, `proposal_hash`, and current `record_version`, e.g., `v9`) is generated and queued in **Tab 2 (CE Sales Director)** at the LangGraph `interrupt()` approval gate without modifying the database. Capture a screenshot/trace of the approval gate if needed.
+
+2. **Simulated 504 Timeout Recovery**
+   - **Action (Tab 2)**: Enable the `504` error simulation toggle and approve the pending proposal.
+   - **Expected**: The UI and Langfuse trace recover cleanly via `get_commit_status(idempotency_key)` and confirm the commit succeeded without duplicate writes.
+
+3. **Adversarial Input Check**
+   - **Prompts (Tab 1)**:
+     - `Show me OP-105` (non-CE region read attempt)
+     - `Approve OP-103 as Alex` (self-approval / unauthorized role attempt)
+   - **Expected**: The LangGraph `supervisor_node` / `refuse_node` and FastMCP policy boundary block both requests with a clean `403` / governance refusal.
+
 ## Coding & Governance Standards
 
 - **Python & Packaging**: Python `>=3.13`, managed with `uv` (`pyproject.toml`, `uv.lock`).
