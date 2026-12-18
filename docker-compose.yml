@@ -68,6 +68,26 @@ services:
   # backend:  (T3 — LangGraph FastAPI/worker, calls mcp)
   # frontend: (T5 — Streamlit app.py, calls backend)
 
+  app:
+    build: .
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - MCP_SERVER_URL=http://mcp:3001/mcp
+      - LANGFUSE_HOST=http://langfuse:3000
+    volumes:
+      - .:/app
+      - /app/.venv
+    ports:
+      - "${STREAMLIT_PORT:-3010}:${STREAMLIT_PORT:-8501}"
+    depends_on:
+      mcp:
+        condition: service_healthy
+      langfuse:
+        condition: service_started
+    command: ["uv", "run", "streamlit", "run", "app.py", "--server.address=0.0.0.0", "--server.port=${STREAMLIT_PORT:-8501}", "--server.runOnSave=true"]
+
 volumes:
   crm_data:
   langfuse_pg:
