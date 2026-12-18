@@ -20,6 +20,10 @@ if "pending_interrupt" not in st.session_state:
     st.session_state.pending_interrupt = None
 if "last_result" not in st.session_state:
     st.session_state.last_result = None
+if "alex_notification" not in st.session_state:
+    st.session_state.alex_notification = None
+if "director_notification" not in st.session_state:
+    st.session_state.director_notification = None
 
 def _langfuse_config(thread_id: str) -> dict:
     handler = CallbackHandler(
@@ -38,6 +42,16 @@ tab_alex, tab_director = st.tabs([
 ])
 
 with tab_alex:
+    notif = st.session_state.get("alex_notification")
+    if notif:
+        col_msg, col_clear = st.columns([6, 1])
+        with col_msg:
+            getattr(st, notif["level"])(notif["message"])
+        with col_clear:
+            if st.button("Dismiss"):
+                st.session_state.alex_notification = None
+                st.rerun()
+    
     st.subheader("Stage 4 CE Pipeline Risk & Forecast Proposal")
     query = st.text_area(
         "Ask the Assistant:",
@@ -98,6 +112,16 @@ with tab_alex:
 
 with tab_director:
     st.subheader("Distinct CE Sales Director Approval Queue")
+    dir_notif = st.session_state.get("director_notification")
+    if dir_notif:
+        col_dmsg, col_dclear = st.columns([6, 1])
+        with col_dmsg:
+            getattr(st, dir_notif["level"])(dir_notif["message"])
+        with col_dclear:
+            if st.button("Clear", key="clear_director_notif"):
+                st.session_state.director_notification = None
+                st.rerun()
+
     pending = st.session_state.pending_interrupt
 
     if not pending:
@@ -123,10 +147,23 @@ with tab_director:
                     {"simulate_error": 504},
                 )
             with st.spinner("Resuming LangGraph workflow..."):
+                cfg = _langfuse_config(st.session_state.thread_id)
                 out = st.session_state.graph.invoke(
                     Command(resume=decision),
-                    config=_langfuse_config(st.session_state.thread_id),
+                    config=cfg,
                 )
                 st.session_state.last_result = out
+                msg = out.get("final_response", "Workflow completed.")
+                if not decision.get("approved"):
+                    level = "warning"
+                elif "status_recovery" in (out.get("commit_result") or {}):
+                    level = "info"
+                elif (out.get("commit_result") or {}).get("ok"):
+                    level = "success"
+                else:
+                    level = "error"
+
+                st.session_state.alex_notification = {"level": level, "message": msg}
+                st.session_state.director_notification = {"level": level, "message": msg}
                 st.session_state.pending_interrupt = None
-                st.success(out.get("final_response", "Done."))
+                st.rerun()

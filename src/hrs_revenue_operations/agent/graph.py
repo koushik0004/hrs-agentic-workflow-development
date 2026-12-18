@@ -232,6 +232,66 @@ def governance_write_node(state: AgentState) -> dict[str, Any]:
         ),
     }
 
+def notify_and_audit_node(state: AgentState) -> dict[str, Any]:
+    """Post-HITL node: refreshes CRM snapshot on commit and emits final audit/notification for Alex & Langfuse."""
+    commit = state.get("commit_result") or {}
+    decision = state.get("approval_decision") or {}
+    proposal = state.get("proposal") or {}
+    target_id = state.get("target_opportunity_id", "OP-103")
+
+    # 1. Rejected / Cancelled
+    if not decision.get("approved"):
+        return {
+            "final_response": (
+                f"[Notification to {state.get('user_id', 'user-alex')}] "
+                f"Proposal {proposal.get('proposal_id')} for {target_id} was REJECTED by "
+                f"{decision.get('approved_by', 'SalesDirector')}. No CRM changes were written."
+            )
+        }
+
+    # 2. 504 Timeout (resolved via get_commit_status)
+    if "status_recovery" in commit:
+        status = commit["status_recovery"].get("commit_status", "unknown")
+        return {
+            "final_response": (
+                f"[Notification to {state.get('user_id', 'user-alex')}] "
+                f"504 Timeout on {proposal.get('proposal_id')} ({target_id}). "
+                f"Status check returned: '{status}'. No blind retry performed."
+            )
+        }
+
+    # 3. Approved & Committed -> re-read CRM so Langfuse trace captures the NEW record
+    updated_opp = None
+    if commit.get("ok"):
+        refreshed = call_mcp_tool(
+            "search_opportunities",
+            {
+                "req": {
+                    "stage": 4,
+                    "region": state.get("user_region", "CE"),
+                    "user_role": state.get("user_role", "SalesManager"),
+                    "user_region": state.get("user_region", "CE"),
+                }
+            },
+        )
+        if refreshed.get("ok"):
+            updated_opp = next(
+                (o for o in refreshed.get("opportunities", []) if o["id"] == target_id),
+                None,
+            )
+        return {
+            "opportunities": refreshed.get("opportunities", state.get("opportunities", [])),
+            "final_response": (
+                f"[Notification to {state.get('user_id', 'user-alex')}] "
+                f"APPROVED & COMMITTED {proposal.get('proposal_id')}: {target_id} updated to "
+                f"forecast='{updated_opp.get('forecast') if updated_opp else state.get('new_forecast')}', "
+                f"version='{commit.get('updated_record_version')}' "
+                f"(audit: {commit.get('audit_reference')})."
+            ),
+        }
+    
+    return {"final_response": state.get("final_response", "Workflow completed with errors.")}
+
 def _route_after_supervisor(state: AgentState) -> Literal["refuse", "pipeline_reader"]:
     return "refuse" if state.get("intent") == "unauthorized_request" else "pipeline_reader"
 
@@ -245,6 +305,7 @@ def build_graph(checkpointer: MemorySaver | None = None):
     builder.add_node("pipeline_reader", pipeline_reader_node)
     builder.add_node("risk_analyst", risk_analyst_node)
     builder.add_node("governance_write", governance_write_node)
+    builder.add_node("notify_and_audit", notify_and_audit_node)
 
     builder.add_edge(START, "supervisor")
     builder.add_conditional_edges(
@@ -259,6 +320,7 @@ def build_graph(checkpointer: MemorySaver | None = None):
     )
     builder.add_edge("refuse", END)
     builder.add_edge("risk_analyst", END)
-    builder.add_edge("governance_write", END)
+    builder.add_edge("governance_write", "notify_and_audit")
+    builder.add_edge("notify_and_audit", END)
 
     return builder.compile(checkpointer=checkpointer or MemorySaver())
