@@ -35,20 +35,34 @@
    make sync
    ```
 
-4. **Start Docker services & seed data**
+4. **Start Docker services & seed CSV data into SQLite**
 
-   Ensure the Docker daemon is running, then start the stack and seed the local CRM database:
+   > [!IMPORTANT]
+   > **Docker Daemon Required:** Make sure the Docker daemon (e.g., Docker Desktop) is running on your system before running any `docker` or `make` container commands.
+
+   Start the Docker stack and load the CSV seed data into the local SQLite database (`data/crm.db`):
 
    ```bash
    make docker-up
    make seed
    ```
 
-5. **Run the application**
+   *(If you update the CSV files later, re-run `make seed` or `make docker-seed` so the updated data is available in the SQLite DB.)*
+
+5. **First-time Langfuse setup**
+
+   1. Open **http://localhost:4001** in your browser.
+   2. Sign up for a local Langfuse account.
+   3. Create an **Organization** and a **Project**.
+   4. Copy the generated `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` into your `.env` file.
+
+6. **Run & view the application**
 
    ```bash
    make app-start
    ```
+
+   Once the containers are up, open the Streamlit Sales Forecast Assistant UI in your browser at **http://localhost:3010/**.
 
 ## Makefile Command Helpers
 
