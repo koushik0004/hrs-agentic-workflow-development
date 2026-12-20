@@ -53,7 +53,7 @@ app-stop:
 # Run: make mcp-inspector
 # Launches the MCP Inspector web UI connected to the local MCP server at http://localhost:3001/mcp.
 mcp-inspector:
-	npx @modelcontextprotocol/inspector --server-url http://localhost:3001/mcp --transport http
+	exec npx @modelcontextprotocol/inspector --server-url http://localhost:3001/mcp --transport http
 
 # ==============================================================================
 # Smoke Tests

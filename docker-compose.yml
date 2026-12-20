@@ -88,6 +88,30 @@ services:
         condition: service_started
     command: ["uv", "run", "streamlit", "run", "app.py", "--server.address=0.0.0.0", "--server.port=${STREAMLIT_PORT:-8501}", "--server.runOnSave=true"]
 
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: hrs-n8n
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - N8N_HOST=localhost
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - WEBHOOK_URL=http://localhost:5678/
+      - N8N_SECURE_COOKIE=false
+      - GENERIC_TIMEZONE=Europe/Berlin
+      - TZ=Asia/Kolkata
+      - MCP_SERVER_URL=http://mcp:3001/mcp
+    volumes:
+      - n8n_data:/home/node/.n8n
+    depends_on:
+      - mcp
+
 volumes:
   crm_data:
   langfuse_pg:
+  n8n_data:
