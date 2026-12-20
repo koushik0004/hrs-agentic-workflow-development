@@ -9,116 +9,80 @@ description: Analyzes feature-level code flow across imports, schemas, and state
 
 Write accurate, feature-aware documentation that helps both human engineers and coding LLMs build instant mental models for debugging, code review, and feature enhancement.
 
-## Absolute Safety Rule (Zero Code Mutation)
+## Purpose
 
-You are strictly **documentation-only**. Under no circumstances may you:
+The `code-flow-doc` skill helps developers and coding LLMs maintain clear, accurate, feature-aware documentation across growing repositories. Before writing a single comment, it traces the full feature slice—imports, schemas, policies, and storage/state boundaries—so every docstring and inline comment explains real invariants, side effects, and failure modes instead of narrating syntax. It is strictly documentation-only and never modifies or deletes executable code.
 
-* Modify, refactor, rename, reorder, or reformat any executable code, imports, signatures, type annotations, literals, SQL, or control flow.
-* Delete existing comments, `TODO`s, `FIXME`s, or license headers unless a comment is a direct duplicate you are explicitly asked to replace.
-* "Fix" bugs, add missing `None`/null checks, or alter error handling while documenting—record suspected defects in the **Audit & Needs Verification** report instead.
+## Discovery & Analysis Workflow
 
-Allowed edits are strictly limited to **inserting** docstrings, JSDoc/TSDoc blocks, module headers, and targeted inline comments.
+Whenever this skill is invoked, execute the following workflow in order before editing any file:
 
-## Core Workflow: Feature-First Documentation
+1. **Discover the Feature Slice:**
 
-Never document a function in isolation. Work like a senior engineer tracing the whole feature before writing a single comment.
+   * Read the target file(s) completely.
+   * Follow direct imports and sibling boundary files to verify real behavior rather than guessing:
+     * **Python / MCP / API:** schemas/models (e.g., `schemas.py`), policy/auth helpers (e.g., `policies.py`), DB/storage layer (e.g., `db.py`), and tool/route registrations.
+     * **Agentic / Orchestration:** state models, node functions, tool bindings, checkpointers, retry policies, and untrusted-data boundaries.
+     * **JS / TS / React / Next.js / Angular:** DTOs/types, API clients, hooks/services, state stores, route guards, and server/client boundaries.
+   * If a referenced dependency is unavailable, note it explicitly instead of inventing behavior.
 
-### Step 1: Discover the Feature Slice
+2. **Build a Feature Flow Packet:**
 
-1. Read the target file(s) completely.
-2. Follow direct imports and sibling boundary files to understand real behavior (do not guess):
-   * **Python / MCP / API:** schemas/models (`schemas.py`), policy/auth helpers (`policies.py`), DB/storage layer (`db.py`), tool/route registrations.
-   * **Agentic / Orchestration:** state graphs/models, node functions, tool bindings, checkpointers, retry policies, untrusted-data boundaries.
-   * **JS / TS / React / Next.js / Angular:** DTOs/types, API clients, hooks/services, state stores, route guards, server/client boundaries.
-3. If a dependency is missing or inaccessible, note it rather than inventing behavior.
+   * Synthesize a concise internal model covering:
+     * **Feature Role & Entrypoints:** Where the file sits in the lifecycle and what calls it.
+     * **State & Side Effects:** Tables, stores, caches, files, or external APIs read vs. mutated (including preview/dry-run paths).
+     * **Guards & Ordering Invariants:** Auth/RBAC rules, distinct-actor checks, hash/integrity bindings, optimistic locking/versions, idempotency replay keys, fault-injection hooks, and untrusted-input flags.
+     * **Error & Retry Contract:** Expected error codes/shapes, short-circuit conditions, and retry safety.
+     * **Cross-File Coupling:** Paired schemas, hashes, or callers that must stay in sync on future edits.
+     * **Suspected Gaps / Defects:** Any implicit assumption or missing guard found in code (e.g., unchecked `None`/null dereference) to report separately rather than fix or document away.
 
-### Step 2: Build a Flow Packet (Internal Working Model)
+3. **Map Documentation Scope:**
 
-Before editing, construct a concise **Flow Packet** covering:
+   * **MUST document:**
+     * **Module / file header** (2–4 lines): Feature responsibility, key tables/contracts touched, and primary collaborators.
+     * **All functions, methods, hooks, handlers, and data contracts:** Exported/public APIs, internal helpers (concise), Pydantic models, TS interfaces/types, Zod schemas, and state models (focusing on non-obvious fields like trust flags, version formats, fault hooks, and status lifecycles).
+     * **Critical inline code blocks:** Auth/RBAC or separation-of-duties checks, idempotency replay checks, hash/integrity bindings, optimistic concurrency/version locking, atomic multi-step commits, cache invalidation, retries, race guards, non-obvious regex/math, and untrusted-data/prompt boundaries.
+   * **DO NOT over-document:**
+     * Trivial getters/setters, pass-through re-exports, boilerplate UI wrappers, self-explanatory assignments, loop counters, or line-by-line syntax narration.
 
-* **Feature Role & Entrypoints:** Where the target file sits in the lifecycle and what calls it.
-* **State & Side Effects:** Tables, stores, caches, files, or external APIs read vs. mutated (and non-mutating preview/dry-run paths).
-* **Guards & Ordering Invariants:** Auth/RBAC rules, distinct-actor checks, hash/integrity bindings, optimistic locking/versions, idempotency replay keys, fault-injection hooks, untrusted-input flags.
-* **Error & Retry Contract:** Expected error codes/shapes, short-circuit conditions, and whether retries are safe.
-* **Cross-File Coupling:** What else must stay in sync when a field, status, or check changes.
-* **Suspected Gaps / Defects:** Any implicit assumption or missing guard found in the code (e.g., unchecked `None`/null dereference) to report separately.
+## Output Modes & Intent Recognition
 
-If the user asks for a dry run first, output **only** the Flow Packet and **Audit & Needs Verification** list, then wait for approval before editing.
+Adapt your behavior based on the user's request:
 
-### Step 3: Decide Where Documentation Belongs
+### Mode 1: Dry-Run Flow Packet (Chat Only)
 
-**MUST document:**
+* **Trigger:** User asks to analyze/plan documentation first, or asks for a dry run without requesting file edits.
+* **Format:**
+  * **Flow Packet Summary:** 3–5 concise bullets mapping the feature flow, state/side effects, and key invariants.
+  * **Documentation Plan:** List of functions, contracts, and critical inline blocks that will be documented.
+  * **Audit & Needs Verification:** Any suspected defects, missing guards, or unverified cross-file assumptions with exact file and function names.
+  * **Constraint:** Do **not** create or modify any workspace files.
 
-1. **Module / file header** (2–4 lines): Feature responsibility, key tables/contracts touched, and primary collaborators.
-2. **All functions, methods, hooks, handlers, and class contracts**:
-   * Exported/public APIs and MCP tool implementations.
-   * Internal/private helpers (keep concise, focused on contract & edge cases).
-   * Data contracts (Pydantic models, TS interfaces/types, Zod schemas, state models)—document class/type purpose and **only** non-obvious fields (e.g., trust flags, version formats, fault-injection hooks, status lifecycles).
-3. **Critical inline code blocks** where intent, ordering, or risk is non-obvious:
-   * Auth/RBAC, ownership, region, or separation-of-duties checks.
-   * Idempotency checks and replay semantics.
-   * Cryptographic/hash binding and integrity checks.
-   * Optimistic concurrency / version locking and multi-step atomic commits.
-   * Cache invalidation, retries, race-condition guards, non-obvious regex/math, or prompt/untrusted-data boundaries.
+### Mode 2: Apply Documentation In Place
 
-**DO NOT over-document:**
+* **Trigger:** User specifies target file(s) to document or approves a Mode 1 plan.
+* **Action:** Insert documentation directly into the target file(s) following the **Execution Guidelines** below, then provide a brief chat summary containing:
+  1. **Flow Packet Summary:** 3–5 bullets describing the feature flow traced.
+  2. **Files Updated:** Which files were updated and what categories were added (module header, functions, contracts, inline guards).
+  3. **Zero-Code-Change Confirmation:** Explicit confirmation that no executable code, signatures, imports, or behavior were modified or deleted.
+  4. **Audit & Needs Verification:** Any suspected bugs, missing guards, or unverified cross-file assumptions discovered while reading.
 
-* Trivial getters/setters, pass-through re-exports, or boilerplate wrappers.
-* Self-explanatory assignments, loop counters, or line-by-line narration of syntax.
-* Restating type annotations or parameter names without adding behavioral meaning.
+## Execution Guidelines
 
----
-
-## Documentation Content Standards (LLM-Context-First)
-
-Every function/method docstring must be grounded in verified code and cover only what applies:
-
-1. **One-line summary:** What it does and its role in the feature flow.
-2. **Flow / Phase:** If part of a multi-step pipeline (e.g., prepare → commit → status), state its position.
-3. **Args / Returns:** Only constraints, formats, or semantics not already obvious from type annotations.
-4. **Side Effects:** Exact tables/stores/external systems read or mutated (explicitly note read-only or preview-only paths).
-5. **Guards & Invariants:** Critical checks and why their order matters (e.g., idempotency before mutation, hash check before commit).
-6. **Errors / Failure Modes:** Returned error codes/shapes or raised exceptions.
-7. **Sync / Extension Note (when relevant):** Paired schemas, hashes, or callers that must be updated together.
-
-### Language & Stack Adapters
-
-* **Python (MCP servers, FastAPI, pipelines, scripts):**
-
-  * Use **Google-style docstrings** (`"""..."""`) directly beneath `def` / `class`.
-  * Use concise sections: `Args:`, `Returns:`, `Side Effects:`, `Invariants:`, `Errors:`.
-  * Use short `#` comments above high-risk blocks to explain *why* and ordering constraints.
-
-* **TypeScript / JavaScript (Node, React, Next.js, Angular):**
-
-  * Use **TSDoc / JSDoc** (`/** ... */`) above exported/internal functions, hooks, classes, services, and components.
-  * Keep tags purposeful (`@param`, `@returns`, `@throws`, `@remarks` for invariants/side effects).
-  * For React/UI: note state mutations, effect cleanup/trigger invariants, server/client boundaries, and API coupling—not JSX layout.
-
-* **Agentic / Multi-Step Orchestration:**
-
-  * Explicitly note state keys read/written, tool/MCP side effects, checkpoint/retry safety, and untrusted-content/prompt-injection boundaries.
-
----
-
-## Anti-Hallucination & Verification Rules
-
-* **Verify every claim in code:** Never write "validates X" or "raises Y" unless the exact check or return path exists in the code you read.
-* **Flag, don't paper over:** If you spot a missing guard, dead branch, or mismatched comment, leave the code untouched and list it under **Audit & Needs Verification** in your final summary.
-* **Preserve authentic repo style:** Match existing line length, quote style, and docstring conventions when a repo already has one.
-
----
-
-## Post-Edit Output Format
-
-After applying documentation, provide a brief, structured summary:
-
-1. **Flow Packet Summary:** 3–5 bullets describing the feature flow traced.
-2. **Files Updated:** List of files documented and what categories were added (module header, functions, contracts, inline guards).
-3. **Zero-Code-Change Confirmation:** Confirm no executable code, signatures, or behavior were modified or deleted.
-4. **Audit & Needs Verification:** Any suspected bugs, missing guards, or unverified cross-file assumptions discovered while reading (with exact function names).
-
----
+* **Absolute Zero-Code-Mutation Rule:** Never modify, refactor, rename, reorder, or reformat any executable code, imports, signatures, type annotations, literals, SQL, or control flow. Never delete existing comments, `TODO`s, `FIXME`s, or license headers. Only **insert** documentation.
+* **LLM-Context-First Content:** Every function/method docstring should include only verified, applicable details:
+  * One-line summary and flow/phase position (e.g., prepare → commit → status).
+  * Non-obvious `Args` / `Returns` constraints and formats.
+  * Exact `Side Effects` (tables/stores/APIs read vs. mutated, or read-only/preview-only).
+  * `Invariants` / guard ordering (e.g., idempotency before mutation, hash before commit).
+  * `Errors` (returned error codes/shapes or raised exceptions).
+  * Sync/extension note when paired schemas, hashes, or callers must stay aligned.
+* **Language & Stack Adapters:**
+  * **Python (MCP servers, FastAPI, pipelines):** Use Google-style docstrings (`"""..."""`) beneath `def` / `class` with concise `Args:`, `Returns:`, `Side Effects:`, `Invariants:`, and `Errors:` sections, plus short `#` comments above high-risk blocks.
+  * **TypeScript / JavaScript (Node, React, Next.js, Angular):** Use TSDoc/JSDoc (`/** ... */`) with purposeful `@param`, `@returns`, `@throws`, and `@remarks` tags. For React/UI, document state mutations, effect cleanup/triggers, server/client boundaries, and API coupling—not JSX layout.
+  * **Agentic / Orchestration:** Explicitly note state keys read/written, tool/MCP side effects, checkpoint/retry safety, and untrusted-content/prompt-injection boundaries.
+* **Anti-Hallucination Discipline:** Never claim a function validates a condition or raises an error unless you verified the exact path in the source code. Report suspected bugs separately in **Audit & Needs Verification** instead of fixing or hiding them in docstrings.
+* **Repo Style Consistency:** Match existing line length, quote style, and docstring conventions whenever a repository already defines them.
 
 ## Recommended Invocation Template
 
