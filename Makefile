@@ -1,4 +1,4 @@
-.PHONY: sync seed seed-env docker-seed docker-up docker-down docker-clean docker-logs app-start app-stop mcp-inspector smoke-test-mcp smoke-test-inspect-db smoke-test-agent smoke-test-governance
+.PHONY: sync seed seed-env docker-seed docker-up docker-down docker-clean docker-logs app-start app-stop app-recreate mcp-inspector smoke-test-mcp smoke-test-inspect-db smoke-test-agent smoke-test-governance
 
 # Run: make sync
 # Installs and syncs project dependencies using uv.
@@ -49,6 +49,11 @@ app-start:
 # Stops and removes all application containers and networks.
 app-stop:
 	docker compose down
+
+# Run: make app-recreate
+# Force-recreates the app and n8n containers in detached mode to pick up updated .env or config changes.
+app-recreate:
+	docker compose up -d --force-recreate app n8n
 
 # Run: make mcp-inspector
 # Launches the MCP Inspector web UI connected to the local MCP server at http://localhost:3001/mcp.
